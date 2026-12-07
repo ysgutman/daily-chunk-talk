@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#65c3c8" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Daily Chunk Talk - 직독직해 영어회화 기록장</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" type="text/css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; }
+    .hidden-blur {
+      filter: blur(7px);
+      user-select: none;
+      pointer-events: none;
+      transition: filter 0.25s ease;
+    }
+    .file-drop-box {
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .file-drop-box input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      font-size: 100px;
+    }
+    .word-ok { color: #059669; font-weight: 700; }
+    .word-miss { color: #dc2626; text-decoration: underline wavy #ef4444; font-weight: 700; }
+    .word-speaker { color: #9ca3af; font-style: italic; }
+  </style>
+</head>
+<body class="min-h-screen bg-base-200 text-base-content pb-16">
+
+<!-- 플로팅 로딩 토스트 -->
+<div id="loadingOverlay" style="display: none;" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md alert bg-base-100 text-base-content shadow-2xl border-2 border-primary flex justify-between items-center">
+  <div class="flex items-center gap-3">
+    <span class="loading loading-spinner loading-md text-primary"></span>
+    <div>
+      <div id="loadingText" class="font-bold text-sm">AI 분석 중...</div>
+      <div id="loadingTimer" class="text-xs text-secondary font-semibold">경과 시간: 0초</div>
+    </div>
+  </div>
+  <button type="button" id="btnCancelLoading" class="btn btn-xs btn-ghost border border-base-300">닫기</button>
+</div>
+
+<!-- 상단 내비게이션 바 -->
+<div class="navbar bg-base-100 shadow-md sticky top-0 z-40 border-b border-base-300 px-4">
+  <div class="max-w-3xl w-full mx-auto flex flex-wrap justify-between items-center gap-2">
+    <div>
+      <div class="text-lg font-extrabold tracking-tight text-primary flex items-center gap-2">
+        <span>🧁 Daily Chunk Talk</span>
+        <span class="badge badge-secondary badge-sm font-bold">APP</span>
+      </div>
+      <p class="text-xs text-base-content/70">사진 직독직해 · 암기 인출 · 누적 MP3 청취 기록장</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="statsBadge" class="badge badge-primary badge-outline badge-lg font-bold text-xs">초기화 중...</span>
+      <button type="button" id="btnCheckServer" class="btn btn-xs btn-outline btn-secondary">⚙ 연결확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="max-w-3xl mx-auto px-4 mt-5">
+  <div id="globalBanner" style="display: none;" class="alert mb-4 shadow-sm text-sm font-semibold"></div>
+
+  <!-- 메인 탭 -->
+  <div role="tablist" class="tabs tabs-boxed bg-base-100 p-1.5 mb-5 shadow-sm border border-base-300">
+    <button type="button" role="tab" id="tabStudyBtn" class="tab tab-active font-bold text-sm h-10">✏️ 오늘의 학습 / 입력</button>
+    <button type="button" role="tab" id="tabHistoryBtn" class="tab font-bold text-sm h-10">🎧 누적 기록장 & MP3 청취 (<span id="recordCountTab">0</span>)</button>
+  </div>
+
+  <!-- [탭 1] 오늘의 학습 및 입력 -->
+  <div id="studyView" class="space-y-5">
+    <div class="card bg-base-100 shadow-lg border border-base-300">
+      <div class="card-body p-5 space-y-4">
+        <input type="hidden" id="editingRecordId" value="" />
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-4 form-control">
+            <label class="label py-1"><span class="label-text font-bold">📅 학습 날짜</span></label>
+            <input type="date" id="studyDate" class="input input-bordered input-sm h-11 w-full bg-base-200/70 font-semibold" />
+          </div>
+
+          <div class="md:col-span-8 form-control">
+            <label class="label py-1"><span class="label-text font-bold">📷 영어 대화 사진 올리기</span></label>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="file-drop-box btn btn-primary h-11 min-h-0">
+                <span>🖼 사진 파일 선택</span>
+                <input type="file" id="galleryInput" accept="image/*" />
+              </div>
+              <div class="file-drop-box btn btn-secondary h-11 min-h-0">
+                <span>📷 카메라 촬영</span>
+                <input type="file" id="cameraInput" accept="image/*" capture="environment" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="previewBox" style="display: none;" class="bg-base-200/70 rounded-2xl p-3 text-center border border-base-300">
+          <img id="previewImg" alt="업로드된 대화 이미지" class="max-h-56 mx-auto rounded-xl shadow" />
+          <div class="mt-3 flex justify-center gap-2 flex-wrap">
+            <button type="button" id="btnRotateImage" class="btn btn-xs btn-outline">↪ 사진 90도 회전</button>
+            <button type="button" id="btnReanalyze" class="btn btn-xs btn-primary">🔄 이 사진 다시 직독직해 분석</button>
+          </div>
+        </div>
+
+        <!-- 1. 직독직해 한글 번역 -->
+        <div class="form-control">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-sm font-extrabold text-amber-700">① 직독직해 한글 번역 (의미 단위 분해 · 수정 가능)</span>
+            <button type="button" id="btnGoogleTranslate" class="btn btn-xs btn-outline btn-info">🌐 Google 번역 열기</button>
+          </div>
+          <textarea id="chunkKo" rows="4" class="textarea textarea-bordered bg-amber-50/70 text-base leading-relaxed focus:border-amber-400" placeholder="사진을 올리면 영어 대화를 의미 단위( / )로 끊어 직독직해한 한글이 자동 입력됩니다."></textarea>
+        </div>
+
+        <!-- 2. 사용자 암기 영어 입력창 -->
+        <div class="form-control">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-sm font-extrabold text-emerald-700">② 나의 영어 암기 쓰기 (화자 이름 생략 가능)</span>
+            <button type="button" id="btnCheckMemo" class="btn btn-xs btn-success text-white">✔ 원문과 비교 채점</button>
+          </div>
+          <textarea id="userMemorizedEn" rows="4" class="textarea textarea-bordered bg-base-200/50 text-base leading-relaxed focus:border-emerald-500" placeholder="위 직독직해 한글 뜻을 보면서 영어 문장을 기억해 직접 타이핑해 보세요!"></textarea>
+          <div id="diffResult" style="display: none;" class="mt-2.5 p-3.5 rounded-2xl bg-base-200/80 border border-base-300 text-sm"></div>
+        </div>
+
+        <!-- 3. 원본 영어 대화 -->
+        <div class="form-control pt-2 border-t border-base-300">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-sm font-bold text-base-content/70">③ 원본 영어 대화 (암기할 때는 가려두세요)</span>
+            <button type="button" id="toggleOrigBtn" class="btn btn-xs btn-ghost border border-base-300">👁 원문 보이기</button>
+          </div>
+          <textarea id="originalEn" rows="4" class="textarea textarea-bordered bg-base-200/40 text-sm leading-relaxed hidden-blur" placeholder="사진에서 추출된 영어 원문이 여기에 저장됩니다."></textarea>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" id="saveBtn" class="btn btn-primary flex-1 text-base font-bold">💾 오늘의 학습 저장하기</button>
+          <button type="button" id="resetBtn" class="btn btn-ghost border border-base-300">새로 쓰기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 관련 영어 단어 검색 -->
+    <div class="card bg-base-100 shadow-lg border border-base-300">
+      <div class="card-body p-5 space-y-3">
+        <h3 class="text-sm font-extrabold text-secondary">📚 관련 영어 단어 · 숙어 검색 및 핵심 어휘</h3>
+        <div class="join w-full">
+          <input type="text" id="wordSearchInput" class="input input-bordered join-item w-full bg-base-200/50 text-sm" placeholder="궁금한 영단어나 숙어를 입력하세요 (예: take a day off)" />
+          <button type="button" id="btnSearchWord" class="btn btn-secondary join-item">단어 찾기</button>
+        </div>
+        <div id="dictResultCard" style="display: none;" class="p-3.5 rounded-2xl bg-secondary/10 border border-secondary/30 text-sm space-y-1"></div>
+        <div>
+          <div class="text-xs text-base-content/60 font-semibold mb-2">현재 대화 핵심 단어 (클릭 시 상세 뜻 보기):</div>
+          <div id="extractedWordsList" class="flex flex-wrap gap-2">
+            <span class="text-xs text-base-content/50">사진을 업로드하거나 단어를 검색하면 여기에 누적됩니다.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- [탭 2] 날짜별 누적 기록장 & MP3 오디오 청취 -->
+  <div id="historyView" style="display: none;">
+    <div class="card bg-base-100 shadow-lg border border-base-300">
+      <div class="card-body p-5 space-y-4">
+        <div>
+          <h3 class="font-extrabold text-base text-primary">🎧 누적 학습 기록 & 영어회화 MP3 반복 청취</h3>
+          <p class="text-xs text-base-content/60">각 학습 카드에 MP3 파일을 올려 재생 · 정지 · 무한 반복 청취할 수 있습니다.</p>
+        </div>
+        <input type="text" id="searchHistoryInput" class="input input-bordered w-full bg-base-200/60 text-sm" placeholder="날짜(예: 2026-12) 또는 영어/한글 키워드 검색..." />
+        <div id="historyListContainer" class="space-y-4"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<audio id="globalAudioPlayer" preload="auto"></audio>
+<input type="file" id="recordAudioFileInput" accept="audio/mp3,audio/mpeg,audio/*" style="position:fixed; left:-9999px; opacity:0;" />
+
+<script>
+  // ★ 아래 따옴표 안에 본인의 Google Apps Script 웹 앱 URL(/exec)을 붙여넣으세요!
+  var GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbym8TJQY7SozASkiqD9CmHDNKPrN3PTdlYthL81ZsjU4I4Plek7fomoYTg9VqB3dkiFtQ/exec';
+
+  // PWA 서비스 워커 등록
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function() {
+      navigator.serviceWorker.register('./sw.js').catch(function() {});
+    });
+  }
+
+  // Apps Script 백엔드와 통신하는 공통 fetch 브릿지
+  function callBackend(payloadObj) {
+    if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.indexOf('https://script.google.com') !== 0) {
+      return Promise.reject(new Error('index.html 상단의 GAS_WEB_APP_URL에 본인의 Apps Script 웹 앱 주소를 입력해 주세요.'));
+    }
+    return fetch(GAS_WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payloadObj)
+    })
+    .then(function(res) {
+      if (!res.ok) throw new Error('HTTP 오류: ' + res.status);
+      return res.json();
+    })
+    .then(function(data) {
+      if (data && data.error) {
+        throw new Error(data.message || '서버 처리 중 오류가 발생했습니다.');
+      }
+      return data;
+    });
+  }
+
+  (function() {
+    var allRecords = [];
+    var currentWords = [];
+    var isOriginalVisible = false;
+    var lastCompressedBase64 = '';
+    var loadedImageObj = null;
+    var currentRotation = 0;
+    var pendingDeleteId = null;
+    var loadingInterval = null;
+    var activeRequestToken = 0;
+
+    var uploadingAudioRecordId = null;
+    var activeAudioRecordId = null;
+    var activeAudioFileId = null;
+    var isAudioLooping = true;
+    var audioCache = {};
+
+    function byId(id) { return document.getElementById(id); }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function formatTime(sec) {
+      if (!sec || isNaN(sec) || !isFinite(sec)) return '00:00';
+      var m = Math.floor(sec / 60);
+      var s = Math.floor(sec % 60);
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function showBanner(type, text) {
+      var banner = byId('globalBanner');
+      if (!text) { banner.style.display = 'none'; return; }
+      var cls = 'alert mb-4 shadow-sm text-sm font-semibold ';
+      cls += (type === 'ok') ? 'alert-success' : (type === 'err' ? 'alert-error' : 'alert-info');
+      banner.className = cls;
+      banner.innerText = text;
+      banner.style.display = 'flex';
+    }
+
+    function showLoading(msg) {
+      byId('loadingText').innerText = msg || '처리 중입니다...';
+      byId('loadingTimer').innerText = '경과 시간: 0초';
+      byId('loadingOverlay').style.display = 'flex';
+      var sec = 0;
+      if (loadingInterval) clearInterval(loadingInterval);
+      loadingInterval = setInterval(function() {
+        sec++;
+        byId('loadingTimer').innerText = '경과 시간: ' + sec + '초';
+      }, 1000);
+    }
+
+    function hideLoading() {
+      if (loadingInterval) { clearInterval(loadingInterval); loadingInterval = null; }
+      byId('loadingOverlay').style.display = 'none';
+    }
+
+    function setTodayDate() {
+      var today = new Date();
+      var yyyy = today.getFullYear();
+      var mm = String(today.getMonth() + 1).padStart(2, '0');
+      var dd = String(today.getDate()).padStart(2, '0');
+      byId('studyDate').value = yyyy + '-' + mm + '-' + dd;
+    }
+
+    function switchTab(tab) {
+      var isStudy = (tab === 'study');
+      byId('studyView').style.display = isStudy ? 'block' : 'none';
+      byId('historyView').style.display = isStudy ? 'none' : 'block';
+      byId('tabStudyBtn').classList.toggle('tab-active', isStudy);
+      byId('tabHistoryBtn').classList.toggle('tab-active', !isStudy);
+      if (!isStudy) renderHistoryList();
+    }
+
+    function toggleOriginalVisibility(forceState) {
+      isOriginalVisible = (typeof forceState === 'boolean') ? forceState : !isOriginalVisible;
+      var origEl = byId('originalEn');
+      var btnEl = byId('toggleOrigBtn');
+      if (isOriginalVisible) {
+        origEl.classList.remove('hidden-blur');
+        btnEl.innerText = '🙈 원문 가리기';
+      } else {
+        origEl.classList.add('hidden-blur');
+        btnEl.innerText = '👁 원문 보이기';
+      }
+    }
+
+    function checkServerStatus() {
+      showBanner('info', '⏳ 서버, API 키 및 Drive 오디오 저장소를 확인하는 중...');
+      callBackend({ action: 'testConnection' })
+        .then(function(res) { showBanner(res.hasApiKey ? 'ok' : 'err', res.message); })
+        .catch(function(err) { showBanner('err', '❌ 연결 오류: ' + err.message); });
+    }
+
+    function renderRotatedCanvas(img, angleDeg) {
+      var canvas = document.createElement('canvas');
+      var MAX_SIDE = 800;
+      var rad = (angleDeg % 360) * Math.PI / 180;
+      var isSideways = (angleDeg % 180 !== 0);
+      var scale = Math.max(img.width, img.height) > MAX_SIDE ? MAX_SIDE / Math.max(img.width, img.height) : 1;
+      var drawW = Math.round(img.width * scale);
+      var drawH = Math.round(img.height * scale);
+
+      canvas.width = isSideways ? drawH : drawW;
+      canvas.height = isSideways ? drawW : drawH;
+
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      var dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+      byId('previewImg').src = dataUrl;
+      byId('previewBox').style.display = 'block';
+      lastCompressedBase64 = dataUrl.split(',')[1];
+      return lastCompressedBase64;
+    }
+
+    function rotateCurrentImage() {
+      if (!loadedImageObj) return;
+      currentRotation = (currentRotation + 90) % 360;
+      renderRotatedCanvas(loadedImageObj, currentRotation);
+      showBanner('info', '↪ 사진을 90도 회전했습니다. [이 사진 다시 직독직해 분석]을 눌러주세요.');
+    }
+
+    function handleFileChange(event) {
+      var inputEl = event.target;
+      var file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      if (!file.type || file.type.indexOf('image/') !== 0) {
+        showBanner('err', '❌ 이미지 파일만 업로드할 수 있습니다.');
+        return;
+      }
+      showBanner('info', '📷 사진 압축 및 전송 준비 중...');
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var img = new Image();
+        img.onload = function() {
+          loadedImageObj = img;
+          currentRotation = 0;
+          var b64 = renderRotatedCanvas(img, 0);
+          inputEl.value = '';
+          sendImageToGemini(b64);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function sendImageToGemini(base64Data) {
+      if (!base64Data) return showBanner('err', '먼저 사진을 선택해 주세요.');
+      var token = ++activeRequestToken;
+      var startTime = Date.now();
+      showBanner('info', '⚡ AI가 빠르게 영어 대화를 추출해 직독직해로 분해하는 중...');
+      showLoading('AI 직독직해 고속 분석 중...');
+
+      callBackend({ action: 'analyzeConversationImage', base64Data: base64Data, mimeType: 'image/jpeg' })
+        .then(function(res) {
+          if (token !== activeRequestToken) return;
+          hideLoading();
+          var elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+          byId('originalEn').value = res.original_en || '';
+          byId('chunkKo').value = res.chunk_ko || '';
+          currentWords = res.words || [];
+          renderWordChips();
+          toggleOriginalVisibility(false);
+          showBanner('ok', '✅ 직독직해 변환 완료! (' + elapsed + '초 소요)');
+          byId('userMemorizedEn').focus();
+        })
+        .catch(function(err) {
+          if (token !== activeRequestToken) return;
+          hideLoading();
+          showBanner('err', '❌ 이미지 분석 실패: ' + err.message);
+        });
+    }
+
+    function renderWordChips() {
+      var container = byId('extractedWordsList');
+      if (!currentWords || currentWords.length === 0) {
+        container.innerHTML = '<span class="text-xs text-base-content/50">등록된 핵심 단어가 없습니다.</span>';
+        return;
+      }
+      container.innerHTML = currentWords.map(function(w, idx) {
+        return '<button type="button" class="btn btn-xs btn-outline btn-secondary word-chip" data-idx="' + idx + '"><strong>' + escapeHtml(w.word) + '</strong> : ' + escapeHtml(w.meaning) + '</button>';
+      }).join('');
+    }
+
+    function showWordDetail(idx) {
+      var w = currentWords[idx];
+      if (!w) return;
+      var box = byId('dictResultCard');
+      box.style.display = 'block';
+      box.innerHTML =
+        '<div class="font-extrabold text-secondary text-base">' + escapeHtml(w.word) + (w.phonetic ? ' <span class="font-normal text-xs text-base-content/60">[' + escapeHtml(w.phonetic) + ']</span>' : '') + '</div>' +
+        '<div><strong>뜻:</strong> ' + escapeHtml(w.meaning) + '</div>' +
+        (w.nuance ? '<div class="text-xs text-base-content/80"><strong>뉘앙스:</strong> ' + escapeHtml(w.nuance) + '</div>' : '') +
+        ((w.example || w.example_en) ? '<div class="bg-base-100 p-2.5 rounded-xl mt-1.5 text-xs border border-base-300"><div>💬 ' + escapeHtml(w.example_en || w.example) + '</div>' + (w.example_ko ? '<div class="text-base-content/60 mt-0.5">' + escapeHtml(w.example_ko) + '</div>' : '') + '</div>' : '');
+    }
+
+    function searchWord() {
+      var q = byId('wordSearchInput').value.trim();
+      if (!q) return showBanner('err', '검색할 영어 단어나 숙어를 입력하세요.');
+      var token = ++activeRequestToken;
+      showLoading("'" + q + "' 단어 검색 중...");
+      callBackend({ action: 'lookupEnglishWord', queryWord: q })
+        .then(function(res) {
+          if (token !== activeRequestToken) return;
+          hideLoading();
+          if (!currentWords.some(function(item) { return item.word.toLowerCase() === res.word.toLowerCase(); })) {
+            currentWords.push(res);
+            renderWordChips();
+          }
+          var idx = currentWords.findIndex(function(item) { return item.word.toLowerCase() === res.word.toLowerCase(); });
+          showWordDetail(idx);
+          showBanner('ok', "✅ '" + res.word + "' 검색 완료!");
+        })
+        .catch(function(err) {
+          if (token !== activeRequestToken) return;
+          hideLoading();
+          showBanner('err', '❌ 단어 검색 오류: ' + err.message);
+        });
+    }
+
+    function openGoogleTranslate(customText) {
+      var targetText = customText || byId('userMemorizedEn').value.trim() || byId('originalEn').value.trim() || '';
+      var url = targetText
+        ? 'https://translate.google.com/?sl=en&tl=ko&text=' + encodeURIComponent(targetText) + '&op=translate'
+        : 'https://translate.google.com/?sl=en&tl=ko';
+      window.open(url, '_blank');
+    }
+
+    function checkMemorization() {
+      var orig = byId('originalEn').value.trim();
+      var user = byId('userMemorizedEn').value.trim();
+      var diffBox = byId('diffResult');
+      if (!orig) return showBanner('err', '비교할 영어 원문이 없습니다.');
+      if (!user) return showBanner('err', '직독직해를 보고 외운 영어 문장을 먼저 입력해 주세요.');
+
+      var speakerSet = {};
+      var lines = orig.split(/\r?\n/);
+      lines.forEach(function(line) {
+        var m = line.match(/^\s*([A-Za-z][A-Za-z0-9\s.'-]{0,20})\s*:/);
+        if (m && m[1]) {
+          m[1].toLowerCase().trim().split(/\s+/).forEach(function(part) {
+            var cleanPart = part.replace(/[^a-z0-9]/g, '');
+            if (cleanPart) speakerSet[cleanPart] = true;
+          });
+        }
+      });
+
+      var dialogueOnlyOrig = lines.map(function(line) {
+        return line.replace(/^\s*[A-Za-z][A-Za-z0-9\s.'-]{0,20}\s*:\s*/, '');
+      }).join(' ');
+
+      var cleanWords = function(str) {
+        return str.toLowerCase().replace(/[.,!?;:"'()]/g, '').split(/\s+/).filter(Boolean);
+      };
+      var origWords = cleanWords(dialogueOnlyOrig);
+      var userWords = cleanWords(user);
+
+      var totalTargetCount = 0;
+      var matchCount = 0;
+      var resultHtml = origWords.map(function(w) {
+        if (speakerSet[w]) return '<span class="word-speaker">' + escapeHtml(w) + '</span>';
+        totalTargetCount++;
+        if (userWords.indexOf(w) !== -1) {
+          matchCount++;
+          return '<span class="word-ok">' + escapeHtml(w) + '</span>';
+        }
+        return '<span class="word-miss">' + escapeHtml(w) + '</span>';
+      }).join(' ');
+
+      var score = totalTargetCount > 0 ? Math.round((matchCount / totalTargetCount) * 100) : 0;
+      diffBox.style.display = 'block';
+      diffBox.innerHTML =
+        '<div class="mb-1.5 font-extrabold">📊 암기 정확도: <span class="text-primary text-base">' + score + '%</span> (' + matchCount + '/' + totalTargetCount + ' 단어 일치)</div>' +
+        '<div class="leading-relaxed">' + resultHtml + '</div>';
+    }
+
+    function submitRecord() {
+      var recordId = byId('editingRecordId').value;
+      var studyDate = byId('studyDate').value;
+      var chunkKo = byId('chunkKo').value.trim();
+      var userMemorizedEn = byId('userMemorizedEn').value.trim();
+      var originalEn = byId('originalEn').value.trim();
+      if (!studyDate || (!chunkKo && !userMemorizedEn && !originalEn)) {
+        return showBanner('err', '날짜와 학습 내용을 입력해 주세요.');
+      }
+
+      showLoading(recordId ? '학습 기록 수정 중...' : '학습 기록 저장 중...');
+      callBackend({
+        action: 'saveRecord',
+        record: {
+          record_id: recordId,
+          study_date: studyDate,
+          original_en: originalEn,
+          chunk_ko: chunkKo,
+          user_memorized_en: userMemorizedEn,
+          extracted_words: currentWords
+        }
+      })
+      .then(function(res) {
+        hideLoading();
+        showBanner('ok', res.mode === 'updated' ? '✅ 수정 완료!' : '✅ 오늘의 학습이 저장되었습니다! 누적 기록장에서 MP3를 올려보세요.');
+        resetForm(true);
+        loadAllRecords();
+      })
+      .catch(function(err) {
+        hideLoading();
+        showBanner('err', '❌ 저장 실패: ' + err.message);
+      });
+    }
+
+    function loadAllRecords() {
+      callBackend({ action: 'getRecords' })
+        .then(function(records) {
+          allRecords = records || [];
+          var dayMap = {};
+          allRecords.forEach(function(r) { dayMap[r.study_date] = true; });
+          byId('statsBadge').innerText = '누적 ' + Object.keys(dayMap).length + '일 · 총 ' + allRecords.length + '개 기록';
+          byId('recordCountTab').innerText = allRecords.length;
+          renderHistoryList();
+        })
+        .catch(function(err) {
+          byId('statsBadge').innerText = '연결 확인 필요';
+          showBanner('err', '기록 불러오기 실패: ' + err.message);
+        });
+    }
+
+    function triggerAudioUpload(recordId) {
+      uploadingAudioRecordId = recordId;
+      var fileInput = byId('recordAudioFileInput');
+      fileInput.value = '';
+      fileInput.click();
+    }
+
+    function handleAudioFileSelected(event) {
+      var file = event.target.files && event.target.files[0];
+      if (!file || !uploadingAudioRecordId) return;
+      if (file.size > 15 * 1024 * 1024) return showBanner('err', '❌ MP3 파일 용량은 15MB 이하만 가능합니다.');
+
+      var targetRecId = uploadingAudioRecordId;
+      showLoading("MP3 파일('" + file.name + "') 업로드 중...");
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var base64Data = e.target.result.split(',')[1];
+        callBackend({
+          action: 'uploadRecordAudio',
+          recordId: targetRecId,
+          base64Data: base64Data,
+          fileName: file.name,
+          mimeType: file.type || 'audio/mpeg'
+        })
+        .then(function(res) {
+          hideLoading();
+          if (activeAudioRecordId === targetRecId) stopAudioPlayback();
+          showBanner('ok', "✅ '" + res.audio_file_name + "' 연결 완료!");
+          loadAllRecords();
+        })
+        .catch(function(err) {
+          hideLoading();
+          showBanner('err', '❌ MP3 업로드 실패: ' + err.message);
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function playOrPauseRecordAudio(recordId, fileId) {
+      var audioEl = byId('globalAudioPlayer');
+      if (activeAudioRecordId === recordId && activeAudioFileId === fileId && audioEl.src) {
+        if (audioEl.paused) { audioEl.loop = isAudioLooping; audioEl.play(); }
+        else { audioEl.pause(); }
+        renderHistoryList();
+        return;
+      }
+      if (audioCache[fileId]) {
+        activeAudioRecordId = recordId;
+        activeAudioFileId = fileId;
+        audioEl.src = audioCache[fileId];
+        audioEl.loop = isAudioLooping;
+        audioEl.play();
+        renderHistoryList();
+        return;
+      }
+      showLoading('MP3 오디오를 불러오는 중...');
+      callBackend({ action: 'getRecordAudioBase64', fileId: fileId })
+        .then(function(res) {
+          hideLoading();
+          var dataUri = 'data:' + res.mimeType + ';base64,' + res.base64;
+          audioCache[fileId] = dataUri;
+          activeAudioRecordId = recordId;
+          activeAudioFileId = fileId;
+          audioEl.src = dataUri;
+          audioEl.loop = isAudioLooping;
+          audioEl.play();
+          renderHistoryList();
+        })
+        .catch(function(err) {
+          hideLoading();
+          showBanner('err', '❌ MP3 재생 오류: ' + err.message);
+        });
+    }
+
+    function stopAudioPlayback() {
+      var audioEl = byId('globalAudioPlayer');
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      renderHistoryList();
+    }
+
+    function toggleAudioLoop() {
+      isAudioLooping = !isAudioLooping;
+      byId('globalAudioPlayer').loop = isAudioLooping;
+      renderHistoryList();
+    }
+
+    function removeRecordAudioFile(recordId, fileId) {
+      if (activeAudioRecordId === recordId) {
+        stopAudioPlayback();
+        activeAudioRecordId = null;
+        activeAudioFileId = null;
+      }
+      if (fileId && audioCache[fileId]) delete audioCache[fileId];
+      showLoading('연결된 MP3 삭제 중...');
+      callBackend({ action: 'deleteRecordAudio', recordId: recordId })
+        .then(function() {
+          hideLoading();
+          showBanner('ok', '🗑 MP3 파일이 삭제되었습니다.');
+          loadAllRecords();
+        })
+        .catch(function(err) {
+          hideLoading();
+          showBanner('err', '❌ MP3 삭제 실패: ' + err.message);
+        });
+    }
+
+    function bindAudioEvents() {
+      var audioEl = byId('globalAudioPlayer');
+      audioEl.addEventListener('timeupdate', function() {
+        if (!activeAudioRecordId) return;
+        var progEl = byId('audio-prog-' + activeAudioRecordId);
+        var timeEl = byId('audio-time-' + activeAudioRecordId);
+        if (progEl && audioEl.duration) progEl.value = Math.round((audioEl.currentTime / audioEl.duration) * 100);
+        if (timeEl) timeEl.innerText = formatTime(audioEl.currentTime) + ' / ' + formatTime(audioEl.duration);
+      });
+      audioEl.addEventListener('ended', function() { if (!isAudioLooping) renderHistoryList(); });
+      audioEl.addEventListener('play', renderHistoryList);
+      audioEl.addEventListener('pause', renderHistoryList);
+    }
+
+    function renderHistoryList() {
+      var container = byId('historyListContainer');
+      var keyword = (byId('searchHistoryInput').value || '').toLowerCase().trim();
+      var audioEl = byId('globalAudioPlayer');
+
+      var filtered = allRecords.filter(function(r) {
+        if (!keyword) return true;
+        return r.study_date.indexOf(keyword) !== -1 ||
+          r.chunk_ko.toLowerCase().indexOf(keyword) !== -1 ||
+          r.user_memorized_en.toLowerCase().indexOf(keyword) !== -1 ||
+          r.original_en.toLowerCase().indexOf(keyword) !== -1;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="text-center py-10 text-base-content/50 text-sm">저장된 학습 기록이 없습니다.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(function(r) {
+        var isConfirming = (pendingDeleteId === r.record_id);
+        var deleteBtnHtml = isConfirming
+          ? '<button type="button" class="btn btn-xs btn-error text-white" data-action="confirm-delete" data-id="' + escapeHtml(r.record_id) + '">⚠ 정말 삭제할까요?</button><button type="button" class="btn btn-xs btn-ghost" data-action="cancel-delete">취소</button>'
+          : '<button type="button" class="btn btn-xs btn-outline btn-error" data-action="ask-delete" data-id="' + escapeHtml(r.record_id) + '">🗑 삭제</button>';
+
+        var audioPlayerHtml = '';
+        if (r.audio_file_id) {
+          var isThisActive = (activeAudioRecordId === r.record_id);
+          var isPlaying = isThisActive && !audioEl.paused;
+          var currentTimeStr = isThisActive ? (formatTime(audioEl.currentTime) + ' / ' + formatTime(audioEl.duration)) : '00:00 / --:--';
+          var progressVal = (isThisActive && audioEl.duration) ? Math.round((audioEl.currentTime / audioEl.duration) * 100) : 0;
+
+          audioPlayerHtml =
+            '<div class="p-3 rounded-xl bg-base-100 border-2 ' + (isPlaying ? 'border-primary shadow-sm' : 'border-base-300') + ' space-y-2">' +
+              '<div class="flex items-center justify-between gap-2 flex-wrap">' +
+                '<div class="flex items-center gap-1.5 text-xs font-bold text-primary truncate max-w-[240px]"><span>🎧</span><span class="truncate">' + escapeHtml(r.audio_file_name || '영어회화_오디오.mp3') + '</span></div>' +
+                '<span id="audio-time-' + escapeHtml(r.record_id) + '" class="text-xs font-mono text-base-content/60">' + currentTimeStr + '</span>' +
+              '</div>' +
+              '<input type="range" id="audio-prog-' + escapeHtml(r.record_id) + '" min="0" max="100" value="' + progressVal + '" data-action="seek-audio" data-id="' + escapeHtml(r.record_id) + '" class="range range-primary range-xs w-full" />' +
+              '<div class="flex items-center justify-between gap-1.5 flex-wrap">' +
+                '<div class="flex items-center gap-1.5">' +
+                  '<button type="button" class="btn btn-xs ' + (isPlaying ? 'btn-warning' : 'btn-primary') + '" data-action="play-audio" data-id="' + escapeHtml(r.record_id) + '" data-fileid="' + escapeHtml(r.audio_file_id) + '">' + (isPlaying ? '⏸ 일시정지' : '▶ 재생') + '</button>' +
+                  '<button type="button" class="btn btn-xs btn-outline" data-action="stop-audio" data-id="' + escapeHtml(r.record_id) + '">⏹ 정지</button>' +
+                  '<button type="button" class="btn btn-xs ' + (isAudioLooping ? 'btn-secondary' : 'btn-ghost border border-base-300') + '" data-action="toggle-loop">' + (isAudioLooping ? '🔁 반복 ON' : '➡ 1회 재생') + '</button>' +
+                '</div>' +
+                '<div class="flex items-center gap-1">' +
+                  '<button type="button" class="btn btn-xs btn-ghost text-xs" data-action="upload-audio" data-id="' + escapeHtml(r.record_id) + '">🔄 교체</button>' +
+                  '<button type="button" class="btn btn-xs btn-ghost text-error text-xs" data-action="delete-audio" data-id="' + escapeHtml(r.record_id) + '" data-fileid="' + escapeHtml(r.audio_file_id) + '">✖</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+        }
+
+        return '<div class="p-4 rounded-2xl bg-base-200/70 border border-base-300 space-y-2.5 shadow-sm">' +
+          '<div class="flex justify-between items-center">' +
+            '<span class="badge badge-primary font-bold">📅 ' + escapeHtml(r.study_date) + '</span>' +
+            '<span class="text-xs text-base-content/50">' + escapeHtml(r.updated_at) + '</span>' +
+          '</div>' +
+          (r.chunk_ko ? '<div class="p-3 rounded-xl bg-amber-50/90 text-sm border-l-4 border-amber-400 whitespace-pre-wrap"><span class="text-xs font-extrabold text-amber-700 block mb-0.5">[직독직해]</span><span class="text-base-content">' + escapeHtml(r.chunk_ko) + '</span></div>' : '') +
+          (r.user_memorized_en ? '<div class="p-3 rounded-xl bg-base-100 text-sm font-semibold border-l-4 border-emerald-500 whitespace-pre-wrap"><span class="text-xs font-extrabold text-emerald-700 block mb-0.5">[내가 외워 쓴 영어]</span>' + escapeHtml(r.user_memorized_en) + '</div>' : '') +
+          (r.original_en ? '<div class="text-xs text-base-content/70 px-1 whitespace-pre-wrap"><strong>[원문]</strong> ' + escapeHtml(r.original_en) + '</div>' : '') +
+          audioPlayerHtml +
+          '<div class="flex justify-end gap-1.5 pt-1 flex-wrap">' +
+            '<button type="button" class="btn btn-xs btn-secondary" data-action="upload-audio" data-id="' + escapeHtml(r.record_id) + '">🎵 ' + (r.audio_file_id ? 'MP3 변경' : 'MP3 올리기') + '</button>' +
+            '<button type="button" class="btn btn-xs btn-outline btn-info" data-action="google" data-id="' + escapeHtml(r.record_id) + '">🌐 Google 번역</button>' +
+            '<button type="button" class="btn btn-xs btn-outline" data-action="edit" data-id="' + escapeHtml(r.record_id) + '">✏ 수정 / 다시 암기</button>' +
+            deleteBtnHtml +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function editRecord(recordId) {
+      var target = allRecords.find(function(r) { return r.record_id === recordId; });
+      if (!target) return;
+      byId('editingRecordId').value = target.record_id;
+      byId('studyDate').value = target.study_date;
+      byId('chunkKo').value = target.chunk_ko;
+      byId('userMemorizedEn').value = target.user_memorized_en;
+      byId('originalEn').value = target.original_en;
+      currentWords = target.extracted_words || [];
+      renderWordChips();
+      byId('saveBtn').innerText = '✅ 수정 내용 저장하기';
+      byId('diffResult').style.display = 'none';
+      showBanner('info', '✏ 선택한 기록을 불러왔습니다.');
+      toggleOriginalVisibility(false);
+      switchTab('study');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function executeDeleteRecord(recordId) {
+      if (activeAudioRecordId === recordId) {
+        stopAudioPlayback();
+        activeAudioRecordId = null;
+        activeAudioFileId = null;
+      }
+      showLoading('기록 삭제 중...');
+      callBackend({ action: 'deleteRecord', recordId: recordId })
+        .then(function() {
+          hideLoading();
+          pendingDeleteId = null;
+          showBanner('ok', '🗑 기록이 삭제되었습니다.');
+          loadAllRecords();
+        })
+        .catch(function(err) {
+          hideLoading();
+          showBanner('err', '❌ 삭제 오류: ' + err.message);
+        });
+    }
+
+    function resetForm(keepBanner) {
+      byId('editingRecordId').value = '';
+      setTodayDate();
+      byId('galleryInput').value = '';
+      byId('cameraInput').value = '';
+      byId('previewBox').style.display = 'none';
+      lastCompressedBase64 = '';
+      loadedImageObj = null;
+      currentRotation = 0;
+      if (!keepBanner) showBanner('', '');
+      byId('chunkKo').value = '';
+      byId('userMemorizedEn').value = '';
+      byId('originalEn').value = '';
+      byId('diffResult').style.display = 'none';
+      byId('dictResultCard').style.display = 'none';
+      byId('wordSearchInput').value = '';
+      currentWords = [];
+      renderWordChips();
+      toggleOriginalVisibility(false);
+      byId('saveBtn').innerText = '💾 오늘의 학습 저장하기';
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      setTodayDate();
+      bindAudioEvents();
+      loadAllRecords();
+
+      byId('btnCancelLoading').addEventListener('click', function() { activeRequestToken++; hideLoading(); });
+      byId('btnCheckServer').addEventListener('click', checkServerStatus);
+      byId('tabStudyBtn').addEventListener('click', function() { switchTab('study'); });
+      byId('tabHistoryBtn').addEventListener('click', function() { switchTab('history'); });
+      byId('galleryInput').addEventListener('change', handleFileChange);
+      byId('cameraInput').addEventListener('change', handleFileChange);
+      byId('btnRotateImage').addEventListener('click', rotateCurrentImage);
+      byId('btnReanalyze').addEventListener('click', function() { sendImageToGemini(lastCompressedBase64); });
+      byId('btnGoogleTranslate').addEventListener('click', function() { openGoogleTranslate(); });
+      byId('btnCheckMemo').addEventListener('click', checkMemorization);
+      byId('toggleOrigBtn').addEventListener('click', function() { toggleOriginalVisibility(); });
+      byId('saveBtn').addEventListener('click', submitRecord);
+      byId('resetBtn').addEventListener('click', function() { resetForm(false); });
+      byId('btnSearchWord').addEventListener('click', searchWord);
+      byId('wordSearchInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') searchWord(); });
+      byId('extractedWordsList').addEventListener('click', function(e) {
+        var chip = e.target.closest('.word-chip');
+        if (chip) showWordDetail(Number(chip.getAttribute('data-idx')));
+      });
+      byId('searchHistoryInput').addEventListener('input', renderHistoryList);
+      byId('recordAudioFileInput').addEventListener('change', handleAudioFileSelected);
+      byId('historyListContainer').addEventListener('input', function(e) {
+        var range = e.target.closest('input[data-action="seek-audio"]');
+        if (!range) return;
+        var audioEl = byId('globalAudioPlayer');
+        if (activeAudioRecordId === range.getAttribute('data-id') && audioEl.duration) {
+          audioEl.currentTime = (Number(range.value) / 100) * audioEl.duration;
+        }
+      });
+      byId('historyListContainer').addEventListener('click', function(e) {
+        var btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        var action = btn.getAttribute('data-action');
+        var id = btn.getAttribute('data-id');
+        var fileId = btn.getAttribute('data-fileid');
+
+        if (action === 'upload-audio') triggerAudioUpload(id);
+        else if (action === 'play-audio') playOrPauseRecordAudio(id, fileId);
+        else if (action === 'stop-audio' && activeAudioRecordId === id) stopAudioPlayback();
+        else if (action === 'toggle-loop') toggleAudioLoop();
+        else if (action === 'delete-audio') removeRecordAudioFile(id, fileId);
+        else if (action === 'google') {
+          var rec = allRecords.find(function(r) { return r.record_id === id; });
+          if (rec) openGoogleTranslate(rec.user_memorized_en || rec.original_en);
+        }
+        else if (action === 'edit') editRecord(id);
+        else if (action === 'ask-delete') { pendingDeleteId = id; renderHistoryList(); }
+        else if (action === 'cancel-delete') { pendingDeleteId = null; renderHistoryList(); }
+        else if (action === 'confirm-delete') executeDeleteRecord(id);
+      });
+    });
+  })();
+</script>
+</body>
+</html>
